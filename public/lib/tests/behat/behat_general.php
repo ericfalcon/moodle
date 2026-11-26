@@ -1771,8 +1771,9 @@ EOF;
     /**
      * Given the text of a link, download the linked file and return the contents.
      *
-     * A helper method used by the steps in {@see behat_download}, and the legacy
-     * {@see following_should_download_bytes()} and {@see following_should_download_between_and_bytes()}.
+     * A helper method used by the legacy {@see following_should_download_bytes()} and
+     * {@see following_should_download_between_and_bytes()} steps. New code should use
+     * {@see behat_download::download_file()}, which works with any element, not just links.
      *
      * @param string $link the text of the link.
      * @param string $containerlocator optional container element locator.
@@ -1781,34 +1782,12 @@ EOF;
      * @return string the content of the downloaded file.
      */
     public function download_file_from_link(string $link, string $containerlocator = '', string $containertype = ''): string {
-
-        // Find the link.
-        if ($containerlocator !== '' && $containertype !== '') {
-            $linknode = $this->get_node_in_container('link', $link, $containertype, $containerlocator);
-        } else {
-            $linknode = $this->find_link($link);
-        }
-
-        $this->ensure_node_is_visible($linknode);
-
-        // Get the href and check it.
-        $url = $linknode->getAttribute('href');
-        if (!$url) {
-            throw new ExpectationException(
-                'Download link does not have href attribute',
-                $this->getSession()
-            );
-        }
-        if (!preg_match('~^https?://~', $url)) {
-            throw new ExpectationException(
-                'Download link not an absolute URL: ' . $url,
-                $this->getSession()
-            );
-        }
-
-        // Download the URL and check the size.
-        $session = $this->getSession()->getCookie('MoodleSession');
-        return download_file_content($url, ['Cookie' => 'MoodleSession=' . $session]);
+        return behat_context_helper::get('behat_download')->download_file(
+            $link,
+            $containerlocator,
+            $containertype,
+            'link',
+        );
     }
 
     /**
@@ -2915,5 +2894,87 @@ EOF;
     public function the_time_is_no_longer_frozen(): void {
         unset_config('behat_frozen_clock');
         \core\di::set(\core\clock::class, new \core\system_clock());
+    }
+
+    /**
+     * Drops a file (using a synthetic HTML5 DragEvent) onto a target element.
+     *
+     * This step is the HTML5 equivalent of {@see i_drag_and_i_drop_it_in()}: it dispatches a
+     * real `dragenter` / `dragover` / `drop` sequence with a `DataTransfer` containing a `File`
+     * object. It is the only reliable way to exercise drop zones backed by `dndupload.js` and
+     * similar code paths in Behat, because WebDriver cannot synthesise OS-level file drag
+     * operations.
+     *
+     * The file is read from the Moodle codebase, base64-encoded server-side and rehydrated
+     * into a real `File` object inside the browser, so no temporary file handling on the SUT
+     * is required.
+     *
+     * @When /^I drop file "(?P<filepath_string>(?:[^"]|\\")*)" on "(?P<element_string>(?:[^"]|\\")*)" "(?P<selectortype_string>[^"]*)"$/
+     *
+     * @param string $filepath Path of the file relative to dirroot (e.g. `lib/tests/fixtures/empty.txt`).
+     * @param string $element Element locator for the drop target.
+     * @param string $selectortype Selector type accepted by {@see get_selector()}.
+     */
+    #[\core\attribute\example('When I drop file "lib/tests/fixtures/empty.txt" on "#section-1" "css_element"')]
+    public function i_drop_file_on(string $filepath, string $element, string $selectortype): void {
+        global $CFG;
+
+        $this->require_javascript();
+
+        $fullpath = $CFG->dirroot . DIRECTORY_SEPARATOR . ltrim($filepath, '/\\');
+        if (!is_readable($fullpath)) {
+            throw new ExpectationException(
+                "File '{$filepath}' could not be read from dirroot.",
+                $this->getSession(),
+            );
+        }
+
+        $targetnode = $this->get_selected_node($selectortype, $element);
+        $targetxpath = $targetnode->getXpath();
+
+        $payload = [
+            'name'    => basename($fullpath),
+            'type'    => mime_content_type($fullpath) ?: 'application/octet-stream',
+            'content' => base64_encode(file_get_contents($fullpath)),
+        ];
+
+        $script = <<<'JS'
+            (function(xpath, payload) {
+                const target = document.evaluate(
+                    xpath, document, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null
+                ).singleNodeValue;
+                if (!target) {
+                    throw new Error('Drop target not found for xpath: ' + xpath);
+                }
+
+                const bytes = Uint8Array.from(atob(payload.content), (c) => c.charCodeAt(0));
+                const file = new File([bytes], payload.name, {type: payload.type});
+
+                const dataTransfer = new DataTransfer();
+                dataTransfer.items.add(file);
+
+                const rect = target.getBoundingClientRect();
+                const eventInit = {
+                    bubbles: true,
+                    cancelable: true,
+                    composed: true,
+                    clientX: rect.left + (rect.width / 2),
+                    clientY: rect.top + (rect.height / 2),
+                    dataTransfer: dataTransfer,
+                };
+
+                target.dispatchEvent(new DragEvent('dragenter', eventInit));
+                target.dispatchEvent(new DragEvent('dragover', eventInit));
+                target.dispatchEvent(new DragEvent('drop', eventInit));
+            })(XPATH_PLACEHOLDER, PAYLOAD_PLACEHOLDER);
+        JS;
+
+        $script = str_replace(
+            ['XPATH_PLACEHOLDER', 'PAYLOAD_PLACEHOLDER'],
+            [json_encode($targetxpath), json_encode($payload)],
+            $script
+        );
+
+        $this->evaluate_script($script);
     }
 }

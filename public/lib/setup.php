@@ -546,9 +546,6 @@ global $FULLSCRIPT;
  */
 global $SCRIPT;
 
-// The httpswwwroot has been deprecated, we keep it as an alias for backwards compatibility with plugins only.
-$CFG->httpswwwroot = $CFG->wwwroot;
-
 // We have to call this always before starting session because it discards headers!
 if (NO_OUTPUT_BUFFERING) {
     // Try to disable all output buffering and purge all headers.
@@ -623,6 +620,7 @@ if (defined('ABORT_AFTER_CONFIG')) {
     }
 }
 
+// Note: Changes to the following inclusions must be mirrored in `/public/r.php` and `/.rector/bootstrap.php`.
 require_once($CFG->libdir .'/setuplib.php');        // Functions that MUST be loaded first.
 
 // Load up standard libraries.
@@ -650,7 +648,7 @@ raise_memory_limit(MEMORY_STANDARD);
 init_performance_info();
 
 // Put $OUTPUT in place, so errors can be displayed.
-$OUTPUT = new bootstrap_renderer();
+\core\setup::setup_output();
 
 // Set handler for uncaught exceptions - equivalent to throw new \moodle_exception() call.
 if (!PHPUNIT_TEST or PHPUNIT_UTIL) {
@@ -855,8 +853,10 @@ try {
         throw $e;
     }
 }
-// And the 'default' course - this will usually get reset later in require_login() etc.
-$COURSE = clone($SITE);
+
+// Configure the global course.
+\core\setup::setup_course_global();
+
 // Id of the frontpage course.
 define('SITEID', $SITE->id);
 
@@ -1037,18 +1037,8 @@ if (empty($CFG->lang)) {
 // it is definitely too late to call this first in require_login()!
 moodle_setlocale();
 
-// Create the $PAGE global - this marks the PAGE and OUTPUT fully initialised, this MUST be done at the end of setup!
-if (!empty($CFG->moodlepageclass)) {
-    if (!empty($CFG->moodlepageclassfile)) {
-        require_once($CFG->moodlepageclassfile);
-    }
-    $classname = $CFG->moodlepageclass;
-} else {
-    $classname = 'moodle_page';
-}
-$PAGE = new $classname();
-unset($classname);
-
+// Setup the global $PAGE object.
+\core\setup::setup_page();
 
 if (!empty($CFG->debugvalidators) and !empty($CFG->guestloginbutton)) {
     if ($CFG->theme == 'standard') {    // Temporary measure to help with XHTML validation

@@ -120,6 +120,9 @@ class route {
         /** @var null|array Whether to require login or not */
         public readonly ?require_login $requirelogin = null,
 
+        /** @var null|string Public cache lifetime if browser cacheable */
+        public readonly ?string $cachelifetime = null,
+
         // Note. We do not make use of these extras.
         // These allow us to add additional arguments in future versions, whilst allowing plugins to use this version.
         ...$extra,
@@ -179,6 +182,15 @@ class route {
     }
 
     /**
+     * Get the login requirement for this route, inheriting it from the parent route when needed.
+     *
+     * @return require_login|null
+     */
+    public function get_require_login(): ?require_login {
+        return $this->requirelogin ?? (isset($this->parentroute) ? $this->parentroute->get_require_login() : null);
+    }
+
+    /**
      * Get the fully-qualified path for this route relative to root.
      *
      * This includes the path of any parent route.
@@ -191,6 +203,7 @@ class route {
         if (isset($this->parentroute)) {
             $path = $this->parentroute->get_path() . $path;
         }
+
         return $path;
     }
 
@@ -237,6 +250,10 @@ class route {
         }
         foreach ($this->pathtypes as $parameter) {
             $parameters[$parameter->get_name()] = $parameter;
+        }
+
+        if (isset($this->cachelifetime)) {
+            $parameters['cachekey'] = new \core\router\parameters\path_cachekey();
         }
 
         return $parameters;

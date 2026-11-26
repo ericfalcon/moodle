@@ -37,6 +37,7 @@ use core\hook\output\after_standard_main_region_html_generation;
 use core\hook\output\before_footer_html_generation;
 use core\hook\output\before_html_attributes;
 use core\hook\output\before_http_headers;
+use core\hook\output\before_help_icon_rendered;
 use core\hook\output\before_standard_footer_html_generation;
 use core\hook\output\before_standard_top_of_body_html_generation;
 use core\output\actions\component_action;
@@ -2255,7 +2256,21 @@ class core_renderer extends renderer_base {
      */
     protected function render_help_icon(help_icon $helpicon) {
         $context = $helpicon->export_for_template($this);
-        return $this->render_from_template('core/help_icon', $context);
+
+        $hook = new before_help_icon_rendered($helpicon, $this, $context);
+        di::get(hook_manager::class)->dispatch($hook);
+
+        // If a plugin provided a complete replacement, return it directly.
+        if ($hook->get_replacement() !== null) {
+            return $hook->get_replacement();
+        }
+
+        // Render with any extra HTML before/after the help icon.
+        $output = $hook->get_before_icon();
+        $output .= $this->render_from_template('core/help_icon', $hook->get_templatecontext());
+        $output .= $hook->get_after_icon();
+
+        return $output;
     }
 
     /**
@@ -4880,6 +4895,19 @@ EOD;
     }
 
     /**
+     * Wraps a JS snippet in an IIFE that removes its own script element from the DOM after executing.
+     *
+     * Use this for inline scripts emitted repeatedly (e.g. progress bar updates, streaming
+     * replacements) to prevent DOM node accumulation during long-running pages.
+     *
+     * @param string $js The JS snippet to wrap.
+     * @return string HTML script element.
+     */
+    protected function script_self_removing(string $js): string {
+        return html_writer::script("(function(s){\n{$js}s.remove();\n})(document.currentScript);");
+    }
+
+    /**
      * Renders a progress bar.
      *
      * Do not use $OUTPUT->render($bar), instead use progress_bar::create().
@@ -4907,7 +4935,7 @@ EOD;
      */
     public function render_progress_bar_update(string $id, float $percent, string $msg, string $estimate,
         bool $error = false): string {
-        return html_writer::script(js_writer::function_call('updateProgressBar', [
+        return $this->script_self_removing(js_writer::function_call('updateProgressBar', [
             $id,
             round($percent, 1),
             $msg,
@@ -5043,7 +5071,9 @@ EOD;
         // Create an unclosed element for the streamed content to append into.
         $id = uniqid();
         $html .= html_writer::start_tag($element, ['id' => $id]);
-        $html .= html_writer::tag('script', "document.querySelector('$selector').append(document.getElementById('$id'))");
+        $html .= $this->script_self_removing(
+            "document.querySelector('$selector').append(document.getElementById('$id'));"
+        );
         $html .= "\n";
         return $html;
     }
@@ -5090,7 +5120,7 @@ EOD;
         // Escape html for use inside a javascript string.
         $html = addslashes_js($html);
         $property = $outer ? 'outerHTML' : 'innerHTML';
-        $output = html_writer::tag('script', "document.querySelector('$selector').$property = '$html';");
+        $output = $this->script_self_removing("document.querySelector('$selector').$property = '$html';");
         $output .= "\n";
         return $output;
     }

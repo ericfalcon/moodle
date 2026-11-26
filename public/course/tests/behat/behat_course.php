@@ -639,7 +639,12 @@ class behat_course extends behat_base {
                 $dimmedexception = new ExpectationException('There are activities that are not hidden', $this->getSession());
                 foreach ($activities as $activity) {
                     // Hidden from students.
-                    $this->find('named_partial', array('badge', get_string('hiddenfromstudents')), $dimmedexception, $activity);
+                    $this->find(
+                        'xpath',
+                        $this->get_activity_visibility_xpath(get_string('hiddenfromstudents')),
+                        $dimmedexception,
+                        $activity,
+                    );
                 }
             }
         } else {
@@ -747,7 +752,8 @@ class behat_course extends behat_base {
 
             // The activity should not be hidden from students.
             try {
-                $this->find('named_partial', array('badge', get_string('hiddenfromstudents')), null, $activitynode);
+                $xpath = $this->get_activity_visibility_xpath(get_string('hiddenfromstudents'));
+                $this->find('xpath', $xpath, null, $activitynode);
                 throw new ExpectationException('"' . $activityname . '" is hidden', $this->getSession());
             } catch (ElementNotFoundException $e) {
                 // All ok.
@@ -755,10 +761,10 @@ class behat_course extends behat_base {
 
             // Additional check if this is a teacher in editing mode.
             if ($this->is_editing_on()) {
-                // The 'Hide' button should be available.
-                $nohideexception = new ExpectationException('"' . $activityname . '" doesn\'t have a "' .
-                    get_string('hide') . '" icon', $this->getSession());
-                $this->find('named_partial', array('link', get_string('hide')), $nohideexception, $activitynode);
+                // The visibility control or the 'Hide' link should be available.
+                $nohideexception = new ExpectationException('"' . $activityname . '" has neither the visibility control nor a "' .
+                    get_string('hide') . '" link', $this->getSession());
+                $this->find_activity_visibility_control($activitynode, [get_string('hide')], $nohideexception);
             }
         }
     }
@@ -778,28 +784,30 @@ class behat_course extends behat_base {
             // The activity must exists and be visible.
             $activitynode = $this->get_activity_node($activityname);
 
-            // Should not have the "Hidden from students" badge.
+            // Should not have the hidden visibility state.
             try {
-                $this->find('named_partial', array('badge', get_string('hiddenfromstudents')), null, $activitynode);
+                $xpath = $this->get_activity_visibility_xpath(get_string('hiddenfromstudents'));
+                $this->find('xpath', $xpath, null, $activitynode);
                 throw new ExpectationException('"' . $activityname . '" is hidden', $this->getSession());
             } catch (ElementNotFoundException $e) {
                 // All ok.
             }
 
-            // Should have the "Available but not shown on course page" badge.
+            // Should have the stealth visibility state, whether the control is interactive or static.
             $exception = new ExpectationException('"' . $activityname . '" is not Available', $this->getSession());
-            $this->find('named_partial', array('badge', get_string('hiddenoncoursepage')), $exception, $activitynode);
+            $xpath = $this->get_activity_visibility_xpath(get_string('hiddenoncoursepage'));
+            $this->find('xpath', $xpath, $exception, $activitynode);
 
             // Additional check if this is a teacher in editing mode.
             if ($this->is_editing_on()) {
-                // Also has either 'Hide' or 'Make unavailable' edit control.
-                $nohideexception = new ExpectationException('"' . $activityname . '" has neither "' . get_string('hide') .
-                    '" nor "' . get_string('makeunavailable') . '" icons', $this->getSession());
-                try {
-                    $this->find('named_partial', array('link', get_string('hide')), false, $activitynode);
-                } catch (ElementNotFoundException $e) {
-                    $this->find('named_partial', array('link', get_string('makeunavailable')), $nohideexception, $activitynode);
-                }
+                // Also has the visibility control, or either 'Hide' or 'Make unavailable' edit control.
+                $nohideexception = new ExpectationException('"' . $activityname . '" has neither the visibility control nor "' .
+                    get_string('hide') . '" or "' . get_string('makeunavailable') . '" links', $this->getSession());
+                $this->find_activity_visibility_control(
+                    $activitynode,
+                    [get_string('hide'), get_string('makeunavailable')],
+                    $nohideexception,
+                );
             }
 
         } else {
@@ -828,18 +836,19 @@ class behat_course extends behat_base {
 
             // Should be hidden.
             $exception = new ExpectationException('"' . $activityname . '" is not hidden', $this->getSession());
-            $this->find('named_partial', array('badge', get_string('hiddenfromstudents')), $exception, $activitynode);
+            $xpath = $this->get_activity_visibility_xpath(get_string('hiddenfromstudents'));
+            $this->find('xpath', $xpath, $exception, $activitynode);
 
             // Additional check if this is a teacher in editing mode.
             if ($this->is_editing_on()) {
-                // Also has either 'Show' or 'Make available' edit control.
-                $noshowexception = new ExpectationException('"' . $activityname . '" has neither "' . get_string('show') .
-                    '" nor "' . get_string('makeavailable') . '" icons', $this->getSession());
-                try {
-                    $this->find('named_partial', array('link', get_string('show')), false, $activitynode);
-                } catch (ElementNotFoundException $e) {
-                    $this->find('named_partial', array('link', get_string('makeavailable')), $noshowexception, $activitynode);
-                }
+                // Also has the visibility control, or either 'Show' or 'Make available' edit control.
+                $noshowexception = new ExpectationException('"' . $activityname . '" has neither the visibility control nor "' .
+                    get_string('show') . '" or "' . get_string('makeavailable') . '" links', $this->getSession());
+                $this->find_activity_visibility_control(
+                    $activitynode,
+                    [get_string('show'), get_string('makeavailable')],
+                    $noshowexception,
+                );
             }
 
         } else {
@@ -868,7 +877,8 @@ class behat_course extends behat_base {
 
             // Should be hidden.
             $exception = new ExpectationException('"' . $activityname . '" is not hidden', $this->getSession());
-            $this->find('named_partial', array('badge', get_string('hiddenfromstudents')), $exception, $activitynode);
+            $xpath = $this->get_activity_visibility_xpath(get_string('hiddenfromstudents'));
+            $this->find('xpath', $xpath, $exception, $activitynode);
         }
     }
 
@@ -1456,6 +1466,57 @@ class behat_course extends behat_base {
         }
 
         return 'format_' . str_replace('page-course-view-', '', $bodyid);
+    }
+
+    /**
+     * Get an XPath for a visibility control, static indicator, or section badge.
+     *
+     * Subsections still use section visibility badges instead of activity visibility controls.
+     *
+     * @param string $label the full visibility state label
+     * @return string
+     */
+    protected function get_activity_visibility_xpath(string $label): string {
+        $accessiblename = behat_context_helper::escape(get_string('cmvisibility_name', 'core_courseformat', $label));
+        $label = behat_context_helper::escape($label);
+        return ".//*[@data-region='visibility']//button[@aria-label={$accessiblename}]" .
+            " | .//*[@data-region='visibility']//span[" .
+                "contains(concat(' ', normalize-space(@class), ' '), ' visually-hidden ')" .
+                " and normalize-space(.)={$accessiblename}]" .
+            " | .//*[self::span or self::button][contains(concat(' ', normalize-space(@class), ' '), ' badge ')]" .
+                "[text()[contains(., {$label})]]";
+    }
+
+    /**
+     * Find a control to change the activity visibility.
+     *
+     * When the activity card shows an interactive visibility control, the action menu does not repeat it.
+     * Otherwise, the action menu has a link to change it.
+     *
+     * @param \Behat\Mink\Element\NodeElement $activitynode the activity node
+     * @param string[] $menulinks the action menu links to look for when the card has no interactive control
+     * @param ExpectationException $exception the exception to throw when no control is found
+     * @throws ExpectationException
+     */
+    protected function find_activity_visibility_control(
+        \Behat\Mink\Element\NodeElement $activitynode,
+        array $menulinks,
+        ExpectationException $exception,
+    ): void {
+        // The interactive control on the activity card first, then the action menu links.
+        $controls = [['xpath', ".//*[@data-region='visibility']//button"]];
+        foreach ($menulinks as $menulink) {
+            $controls[] = ['named_partial', ['link', $menulink]];
+        }
+        foreach ($controls as [$selector, $locator]) {
+            try {
+                $this->find($selector, $locator, false, $activitynode);
+                return;
+            } catch (ElementNotFoundException $e) {
+                continue;
+            }
+        }
+        throw $exception;
     }
 
     /**
@@ -2182,11 +2243,21 @@ class behat_course extends behat_base {
      * @Given /^I open the activity chooser$/
      */
     public function i_open_the_activity_chooser() {
-        // Open the "Activity or resource and Subsection" dropdown first.
-        $this->execute('behat_general::i_click_on',
-                ['//button[@data-action="open-addingcontent"]', 'xpath_element']);
-        $this->execute('behat_general::i_click_on',
-            ['//button[@data-action="open-chooser"]', 'xpath_element']);
+        // Only the always visible divider is clickable, the ones between activities are shown on hover only.
+        $region = '[data-region="always-visible-add-content"]';
+        $page = $this->getSession()->getPage();
+
+        // The dropdown is only rendered when there are extra action links (for example, subsections).
+        if ($page->find('css', "{$region} button[data-action=\"open-addingcontent\"]")) {
+            $this->execute('behat_general::i_click_on', [
+                "{$region} button[data-action=\"open-addingcontent\"]",
+                'css_element',
+            ]);
+            $chooserselector = "{$region} .dropdown-menu.show button[data-action=\"open-chooser\"]";
+        } else {
+            $chooserselector = "{$region} button[data-action=\"open-chooser\"]";
+        }
+        $this->execute('behat_general::i_click_on', [$chooserselector, 'css_element']);
 
         $node = $this->get_selected_node('xpath_element', '//div[@data-region="modules"]');
         $this->ensure_node_is_visible($node);

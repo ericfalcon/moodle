@@ -16,29 +16,39 @@
 
 namespace core;
 
-use core\exception\not_found_exception;
 use core\exception\response_aware_exception;
-use core\router\error_renderer;
-use core\router\middleware\api_validation_middleware;
-use core\router\middleware\cors_middleware;
-use core\router\middleware\error_handling_middleware;
-use core\router\middleware\moodle_api_authentication_middleware;
-use core\router\middleware\moodle_authentication_middleware;
-use core\router\middleware\moodle_bootstrap_middleware;
-use core\router\middleware\moodle_scope_attribute_middleware;
-use core\router\middleware\moodle_route_attribute_middleware;
-use core\router\middleware\uri_normalisation_middleware;
-use core\router\middleware\validation_middleware;
-use core\router\request_validator_interface;
-use core\router\response_handler;
-use core\router\response_validator_interface;
-use core\router\route_loader_interface;
-use Psr\Http\Message\ResponseFactoryInterface;
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
+use core\router\{
+    error_renderer,
+    request_validator_interface,
+    response_handler,
+    response_validator_interface,
+    route_loader_interface,
+};
+use core\router\middleware\{
+    api_validation_middleware,
+    cache_control_middleware,
+    cors_middleware,
+    deprecated_api_route_middleware,
+    error_handling_middleware,
+    moodle_api_authentication_middleware,
+    moodle_authentication_middleware,
+    moodle_bootstrap_middleware,
+    moodle_scope_attribute_middleware,
+    moodle_route_attribute_middleware,
+    uri_normalisation_middleware,
+    validation_middleware,
+};
+use Psr\Http\Message\{
+    ResponseFactoryInterface,
+    ResponseInterface,
+    ServerRequestInterface,
+};
 use Slim\App;
-use Slim\Exception\HttpForbiddenException;
-use Slim\Exception\HttpNotFoundException;
+use Slim\Exception\{
+    HttpForbiddenException,
+    HttpMethodNotAllowedException,
+    HttpNotFoundException,
+};
 use Slim\Interfaces\RouteGroupInterface;
 use Slim\Middleware\ErrorMiddleware;
 
@@ -219,8 +229,7 @@ class router {
             logErrorDetails: false,
         );
 
-        // Set a custom error handler for the HttpNotFoundException and HttpForbiddenException.
-        // We route these to a custom error handler to ensure that the error is displayed with a feedback form.
+        // Use Moodle's error handler for routing failures and response-aware exceptions.
         $errorhandler = new router\error_handler(
             $this->app->getCallableResolver(),
             $this->app->getResponseFactory(),
@@ -231,6 +240,7 @@ class router {
                 response_aware_exception::class,
                 HttpNotFoundException::class,
                 HttpForbiddenException::class,
+                HttpMethodNotAllowedException::class,
             ],
             $errorhandler,
             true,
@@ -269,7 +279,12 @@ class router {
             ->add(di::get(cors_middleware::class))
             ->add(di::get(api_validation_middleware::class))
             ->add(di::get(moodle_api_authentication_middleware::class))
-            ->add(di::get(error_handling_middleware::class));
+            ->add(di::get(error_handling_middleware::class))
+
+            // Add a Middleware to set the Cache-Control headers for all REST Responses.
+            ->add(di::get(cache_control_middleware::class))
+            ->add(di::get(deprecated_api_route_middleware::class));
+
     }
 
     /**
@@ -325,13 +340,27 @@ class router {
         global $CFG;
 
         // Note: Slim uses a file cache and is not compatible with MUC.
-        $this->app->getRouteCollector()->setCacheFile(
-            sprintf(
-                "%s/routes.%s.cache",
-                $CFG->cachedir,
-                sha1($this->basepath),
-            ),
+        $cachefile = sprintf(
+            "%s/routes.%s.cache",
+            $CFG->cachedir,
+            sha1($this->basepath),
         );
+
+        if (file_exists($cachefile)) {
+            $this->app->getRouteCollector()->setCacheFile($cachefile);
+            return;
+        }
+
+        // FastRoute writes the cache file in place, so a parallel request can read it half written and fail.
+        // Have it write a file of our own, and move that into place at the end of the request.
+        // A plain shutdown function is used because routes like the ESM one stop after config.
+        $tempfile = $cachefile . '.' . uniqid(more_entropy: true) . '.tmp';
+        $this->app->getRouteCollector()->setCacheFile($tempfile);
+        register_shutdown_function(function () use ($tempfile, $cachefile): void {
+            if (file_exists($tempfile) && !@rename($tempfile, $cachefile)) {
+                @unlink($tempfile);
+            }
+        });
     }
 
     /**

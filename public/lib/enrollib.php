@@ -25,6 +25,8 @@
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
+use core\di;
+
 defined('MOODLE_INTERNAL') || die();
 
 /** Course enrol instance enabled. (used in enrol->status) */
@@ -128,7 +130,7 @@ function enrol_get_plugins($enabled) {
             }
         }
 
-        $result[$plugin] = new $class();
+        $result[$plugin] = di::make($class);
     }
 
     return $result;
@@ -162,7 +164,7 @@ function enrol_get_plugin($name) {
         }
     }
 
-    return new $class();
+    return di::make($class);
 }
 
 /**
@@ -562,7 +564,11 @@ function enrol_add_course_navigation(navigation_node $coursenode, $course) {
                     }
                     $plugin = $plugins[$instance->enrol];
                     if ($plugin->show_enrolme_link($instance)) {
-                        $url = new moodle_url('/enrol/index.php', array('id'=>$course->id));
+                        // This link bypasses require_login(), so tell the enrolment page where to return to.
+                        $url = new moodle_url('/enrol/index.php', [
+                            'id' => $course->id,
+                            'wantsurl' => (new moodle_url('/course/view.php', ['id' => $course->id]))->out(false),
+                        ]);
                         $shortname = format_string($course->shortname, true, array('context' => $coursecontext));
                         $coursenode->add(get_string('enrolme', 'core_enrol', $shortname), $url, navigation_node::TYPE_SETTING, null, 'enrolself', new pix_icon('i/user', ''));
                         break;
@@ -1181,7 +1187,8 @@ function enrol_course_delete($course, $userid = null) {
         // the given user have a capability to perform unenrolment.
         $instances = array_filter($instances, function($instance) use ($userid, $plugins, $context) {
             $unenrolcap = "enrol/{$instance->enrol}:unenrol";
-            return $plugins[$instance->enrol]->allow_unenrol($instance) &&
+            return isset($plugins[$instance->enrol]) &&
+                $plugins[$instance->enrol]->allow_unenrol($instance) &&
                 has_capability($unenrolcap, $context, $userid);
         });
     }

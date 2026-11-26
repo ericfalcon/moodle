@@ -6078,6 +6078,10 @@ function send_confirmation_email($user, $confirmationurl = null) {
 
     $data->link = $confirmationpath . ( $hasquerystring ? '&' : '?') . 'data='. $user->secret .'/'. $username;
 
+    // Add the username field as placeholder to the template data.
+    // Hereby, use the unchanged username from the user object as we do not need url encoding here.
+    $data->username = $user->username;
+
     $message     = get_string('emailconfirmation', '', $data);
     $messagehtml = text_to_html(get_string('emailconfirmation', '', $data), false, false, true);
 
@@ -7772,11 +7776,11 @@ function moodle_setlocale($locale='') {
     // Some day, numeric, monetary and other categories should be set too, I think. :-/.
 
     // Get current values.
-    $monetary= setlocale (LC_MONETARY, 0);
-    $numeric = setlocale (LC_NUMERIC, 0);
-    $ctype   = setlocale (LC_CTYPE, 0);
+    $monetary = setlocale(LC_MONETARY, '0');
+    $numeric  = setlocale(LC_NUMERIC, '0');
+    $ctype    = setlocale(LC_CTYPE, '0');
     if ($CFG->ostype != 'WINDOWS') {
-        $messages= setlocale (LC_MESSAGES, 0);
+        $messages = setlocale(LC_MESSAGES, '0');
     }
     // Set locale to all.
     $result = setlocale (LC_ALL, $currentlocale);
@@ -9040,7 +9044,7 @@ function get_performance_info() {
     if (is_readable('/proc/loadavg') && $loadavg = @file('/proc/loadavg')) {
         list($serverload) = explode(' ', $loadavg[0]);
         unset($loadavg);
-    } else if ( function_exists('is_executable') && is_executable('/usr/bin/uptime') && $loadavg = `/usr/bin/uptime` ) {
+    } else if (function_exists('is_executable') && is_executable('/usr/bin/uptime') && $loadavg = shell_exec('/usr/bin/uptime')) {
         if (preg_match('/load averages?: (\d+[\.,:]\d+)/', $loadavg, $matches)) {
             $serverload = $matches[1];
         } else {

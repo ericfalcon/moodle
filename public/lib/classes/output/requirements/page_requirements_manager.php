@@ -340,6 +340,8 @@ class page_requirements_manager {
                 'currentlogin'          => !empty($USER->currentlogin) ? (int) $USER->currentlogin : null,
                 'deprecationignorelist'       => !empty($CFG->jsdeprecationignorelist) ? $CFG->jsdeprecationignorelist : [],
                 'traceId'               => \core\telemetry::get_trace_parent_id(),
+                'batchFetchRequests'    => $CFG->batch_fetch_requests ?? true,
+                'batchApiAssetRequests' => (bool) ($CFG->batch_api_asset_requests ?? false),
             ];
             if ($CFG->debugdeveloper) {
                 $this->M_cfg['developerdebug'] = true;
@@ -405,6 +407,9 @@ class page_requirements_manager {
                 'regions' => $page->blocks->get_regions(),
                 'pagehash' => $page->get_edited_page_hash(),
             ];
+            if ($page->has_set_url()) {
+                $params['pageurl'] = $page->url->out(false);
+            }
             if (!empty($page->cm->id)) {
                 $params['cmid'] = $page->cm->id;
             }
@@ -827,6 +832,7 @@ class page_requirements_manager {
                             ['referencesexist', 'repository'],
                             ['select', 'repository'],
                             ['invalidfiletypetitle', 'repository'],
+                            ['filenametoolongtitle', 'repository'],
                         ],
                     ];
                     break;
@@ -880,6 +886,7 @@ class page_requirements_manager {
                             ['maxareabytesreached', 'moodle'], ['serverconnection', 'error'],
                             ['changesmadereallygoaway', 'moodle'], ['complete', 'moodle'],
                             ['invalidfiletypetitle', 'repository'],
+                            ['filenametoolongtitle', 'repository'],
                             ['upload_error_folders_not_supported', 'repository_upload'],
                             ['upload_error_folders_not_supported_title', 'repository_upload'],
                         ],
@@ -1129,7 +1136,7 @@ class page_requirements_manager {
     public function react_mustache_autoinit(): string {
         return html_writer::tag(
             tagname: 'script',
-            contents: 'import "@moodle/lms/core/react_autoinit";',
+            contents: 'import "@moodle/lms/core/reactAutoinit";',
             attributes: [
                 'type' => 'module',
             ],
@@ -1583,6 +1590,14 @@ class page_requirements_manager {
             $output .= html_writer::script('', $this->js_fix_url('/lib/requirejs/require.js'));
         }
 
+        // RequireJS calls every callback waiting on a module in one loop. With its default error
+        // handler an exception in one callback ends that loop, and the callbacks after it never run.
+        // A custom handler makes RequireJS catch the exception, so the other callbacks still run.
+        // Throw the error again from a new task so it is still reported as an uncaught error.
+        $output .= html_writer::script(
+            'requirejs.onError = function(err) { setTimeout(function() { throw err; }); };'
+        );
+
         $requirejshook = new \core\hook\output\before_requirejs_config();
         \core\di::get(\core\hook\manager::class)->dispatch($requirejshook);
 
@@ -1640,10 +1655,10 @@ EOF;
             'core/deprecated' => '@moodle/lms/core/deprecated:default',
             'core/fetch' => '@moodle/lms/core/fetch:default',
             'core/log' => '@moodle/lms/core/log:default',
-            'core/localstorage' => '@moodle/lms/core/Storage:localStore',
+            'core/localstorage' => '@moodle/lms/core/storage:localStore',
             'core/pending' => '@moodle/lms/core/pending:default',
-            'core/sessionstorage' => '@moodle/lms/core/Storage:sessionStore',
-            'core/storagewrapper' => '@moodle/lms/core/Storage:default',
+            'core/sessionstorage' => '@moodle/lms/core/storage:sessionStore',
+            'core/storagewrapper' => '@moodle/lms/core/storage:default',
             'core/url' => '@moodle/lms/core/url',
             'core/utils' => '@moodle/lms/core/utils',
 
@@ -1879,9 +1894,6 @@ EOF;
 
         // First the skip links.
         $output = $renderer->render_skip_links($this->skiplinks);
-
-        // Include the Polyfills.
-        $output .= html_writer::script('', $this->js_fix_url('/lib/polyfills/polyfill.js'));
 
         // YUI3 JS needs to be loaded early in the body. It should be cached well by the browser.
         $output .= $this->get_yui3lib_headcode();

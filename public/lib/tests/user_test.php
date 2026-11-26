@@ -29,6 +29,7 @@ namespace core;
 #[\PHPUnit\Framework\Attributes\CoversMethod(\core_user::class, 'get_profile_url')]
 #[\PHPUnit\Framework\Attributes\CoversMethod(\core_user::class, 'get_profile_picture')]
 #[\PHPUnit\Framework\Attributes\CoversMethod(\core_user::class, 'get_initials')]
+#[\PHPUnit\Framework\Attributes\CoversMethod(\core_user::class, 'update_user')]
 final class user_test extends \advanced_testcase {
 
     /**
@@ -1067,8 +1068,6 @@ final class user_test extends \advanced_testcase {
 
     /**
      * Test that any outstanding forgot-password tokens are invalidated when a user's email address changes.
-     *
-     * @covers \core_user::update_user
      */
     public function test_update_user_invalidates_password_reset_tokens_on_email_change(): void {
         global $DB;
@@ -1099,5 +1098,23 @@ final class user_test extends \advanced_testcase {
         ];
         \core_user::update_user($updateduser);
         $this->assertFalse($DB->record_exists('user_password_resets', ['userid' => $user->id]));
+
+    }
+
+    /**
+     * Test the user deletion confirmation text includes HTML added via the hook.
+     */
+    public function test_get_deletion_confirmation_text(): void {
+        $this->redirectHook(
+            \core_user\hook\before_deletion_confirmation_html_generation::class,
+            static function (\core_user\hook\before_deletion_confirmation_html_generation $hook): void {
+                $hook->add_html('<p>Plugin addition</p>');
+            },
+        );
+
+        $this->assertSame(
+            '<p>' . get_string('deleteuserdatawarning') . '</p><p>Plugin addition</p>',
+            \core\user::get_deletion_confirmation_text(),
+        );
     }
 }

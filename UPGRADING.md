@@ -6,6 +6,261 @@ More detailed information on key changes can be found in the [Developer update n
 
 The format of this change log follows the advice given at [Keep a CHANGELOG](https://keepachangelog.com).
 
+## 6.0dev
+
+### core
+
+#### Added
+
+- A new Behat step `I drop file "<path>" on "<element>" "<selectortype>"` has been added to `behat_general`. It dispatches a real HTML5 `DragEvent` sequence with a populated `DataTransfer`, allowing scenarios to exercise drop zones backed by `dndupload.js` and similar HTML5 file-drop code paths. The legacy `behat_general::i_drag_and_i_drop_it_in` simulates pointer events via jQuery-UI and cannot trigger HTML5 file drops.
+
+  For more information see [MDL-76512](https://tracker.moodle.org/browse/MDL-76512)
+- Add support for deprecation of API routes
+
+  For more information see [MDL-82652](https://tracker.moodle.org/browse/MDL-82652)
+- The behat steps `following "..." should download a file that:` and `following "..." in the "..." "..." should download a file that:` now accept an optional selector type, so a download can be triggered from any element, not just a link. For example: `following "Export as Moodle XML" "button" in the "#bulkactionsui-container" "css_element" should download a file that:`. Anything that submits a form is supported, and the form data is sent with the request as the browser would send it.
+
+  For more information see [MDL-86636](https://tracker.moodle.org/browse/MDL-86636)
+- The `core/inplace_editable` trigger can now also be activated with the Space key, and moving the focus away from the editor (for example with Tab) no longer returns the focus to the trigger.
+
+  For more information see [MDL-87832](https://tracker.moodle.org/browse/MDL-87832)
+- A new `\core\hook\output\before_help_icon_rendered` hook is dispatched when a help icon is rendered. Callbacks can modify the template context (e.g. the popover `text`), add HTML before or after the icon using `add_before_icon()` and `add_after_icon()`, or replace the whole help icon output using `set_replacement()`.
+
+  For more information see [MDL-88319](https://tracker.moodle.org/browse/MDL-88319)
+- Added `theme_build_editor_css_for_themes()` to `lib/outputlib.php` to build and cache the editor content CSS for themes without changing the theme revisions. The editor content CSS is now cached in the `core/postprocessedcss` cache, using the new `theme_config::get_editor_css_cache_key()`, `theme_config::get_editor_css_cached_content()` and `theme_config::set_editor_css_content_cache()` methods.
+
+  For more information see [MDL-90110](https://tracker.moodle.org/browse/MDL-90110)
+
+#### Changed
+
+- Help buttons are no longer matched by the `icon` Behat named selector, because the icon no longer carries a `title` attribute, nor by the `button` selector, because a help button is named after the thing it offers help for and would otherwise answer to that thing's name. A new `help_icon` named selector locates them by their accessible name, for example `I click on "Help with Choose licence" "help_icon"`. Behat tests that locate a help button with the `icon` or `button` selector must use the `help_icon` selector instead.
+
+  For more information see [MDL-63567](https://tracker.moodle.org/browse/MDL-63567)
+- The `core/help_icon` template now renders a `<button>` element instead of an `<a role="button">`, and the help button is named by an `aria-label` carrying the specific "Help with <name>" text rather than a generic "Help". Callers that build the template context by hand rather than through `help_icon::export_for_template()` should supply an `alt` value so that the name says what the help is for; those that do not fall back to a generic name. The icon inside it no longer carries `alt` or `title` attributes, so it is not announced separately and no longer shows a hover tooltip. Code that targets the help button as a link, such as `querySelector('a')` over rendered help icon markup, or CSS matching `a.help-icon`, must target the `.help-icon` element itself instead.
+
+  For more information see [MDL-63567](https://tracker.moodle.org/browse/MDL-63567)
+- Admin settings now dispatch the `core\hook\admin_setting_notification` hook when rendering each setting row. Plugins can implement a listener for this hook to add custom `\core\output\notification` messages (info, warning, success, or error).
+
+  For more information see [MDL-87756](https://tracker.moodle.org/browse/MDL-87756)
+- The following core icons are now mapped to `fa-pencil` instead of `fa-pen` in `\core\output\icon_system_fontawesome`: `core:b/document-edit`, `core:b/edit-copy`, `core:i/bulk_edit`, `core:i/edit`, `core:t/edit`, `core:t/editinline`, `core:t/editstring` and `core:t/passwordunmask-edit`. Themes or plugins that override these icons, or that target the `fa-pen` class in their styles or tests, should be updated accordingly.
+
+  For more information see [MDL-87832](https://tracker.moodle.org/browse/MDL-87832)
+- TypeScript sources under js/esm/src are now linted with XO. The linter runs before the bundles are built, so grunt esm and grunt js fail when it reports a problem in a plugin's TypeScript. Run grunt xo to lint on its own, or grunt xo --fix to apply the fixes XO can make automatically. Rules live in xo.config.mjs. JavaScript is unaffected and stays on ESLint.
+  For the rules and Moodle's overrides, see https://moodledev.io/general/development/policies/codingstyle/typescript
+
+  For more information see [MDL-87988](https://tracker.moodle.org/browse/MDL-87988)
+- The `core/Storage` ESM module has been renamed to `core/storage` to follow the ESM naming conventions. ESM code importing `@moodle/lms/core/Storage` must import `@moodle/lms/core/storage` instead. AMD code using `core/localstorage`, `core/sessionstorage` or `core/storagewrapper` is not affected.
+
+  For more information see [MDL-89230](https://tracker.moodle.org/browse/MDL-89230)
+- The core/fetch module now rejects failed requests with the Response object instead of its status text. This is a breaking change for code which uses the rejection reason as a string.
+  For more information, including how to support both forms, see https://moodledev.io/docs/6.0/devupdate#fetch-requests-reject-with-the-response
+
+  For more information see [MDL-89243](https://tracker.moodle.org/browse/MDL-89243)
+- The eye icons now use the solid Font Awesome style site-wide. This affects the `core:i/hide`, `core:i/show`, `core:t/hide` and `core:t/show` mappings, and the `mod_scorm:browsed` mapping. The corresponding SVG fallbacks have also been updated. Themes and plugins using these icons inherit the new appearance unless they override them. Theme and plugin developers should review any icon overrides to keep them consistent with the solid style.
+
+  For more information see [MDL-89320](https://tracker.moodle.org/browse/MDL-89320)
+- The group mode icons now have a Font Awesome mapping. The `core:i/groupn`, `core:i/groups` and `core:i/groupv` icons were previously unmapped and rendered as their pix images, and now render as `fa-users-slash`, `fa-users-between-lines` and `fa-users`. The `i/groups` SVG fallback has been updated to match its new glyph.
+
+  For more information see [MDL-89321](https://tracker.moodle.org/browse/MDL-89321)
+
+#### Deprecated
+
+- The `deletecheckfull` language string has been deprecated and should no longer be used. It has been replaced by the `deleteuserdatawarning` language string.
+
+  For more information see [MDL-62843](https://tracker.moodle.org/browse/MDL-62843)
+- The `override` and `warning` context variables of the `core_admin/setting` template are deprecated and are no longer rendered by core. Use the new `notifications` context variable instead. Theme and plugin overrides of this template should be updated; the old variables are still provided until their final deprecation.
+
+  For more information see [MDL-87756](https://tracker.moodle.org/browse/MDL-87756)
+- The fields used in the response for a REST exception have been changed to support the RFC-9457 standard. As part of this the following fields have been deprecated:
+
+  - `message` - replaced by the new `detail` field; and
+  - `errorcode` - no replacement. See the HTTP status code for the equivalent information.
+
+  For more information see [MDL-89850](https://tracker.moodle.org/browse/MDL-89850)
+- The `\core\router\response\exception_response::get_payload_data()` method has been deprecated and replaced with a new `get_response_payload()` method which has strictly typed properties.
+
+  For more information see [MDL-89850](https://tracker.moodle.org/browse/MDL-89850)
+- The following methods in the `\core\oauth2\server\repository\scope_repository` class have been deprecated and replaced:
+
+  | Method name | Replacement |
+  | ----------- | ----------- |
+  | `get_scope_map` | `\core\router\scope\util::get_scope_map()` |
+  | `get_all_scopes` | `\core\router\scope\util::get_all_scopes()` |
+
+  For more information see [MDL-90494](https://tracker.moodle.org/browse/MDL-90494)
+
+#### Removed
+
+- Remove the polyfills in `lib/polyfills`. These were primarily for IE support and can now go, as all browsers now support the features each of the polyfills provided.
+
+  For more information see [MDL-76512](https://tracker.moodle.org/browse/MDL-76512)
+- The grunt eslint:react task has been removed. Use grunt xo instead.
+  For full documentation, see https://moodledev.io/general/development/policies/codingstyle/typescript
+
+  For more information see [MDL-87988](https://tracker.moodle.org/browse/MDL-87988)
+- The long-deprecated `$CFG->httpswwwroot` has been removed. It has been an alias for `$CFG->wwwroot` since Moodle 3.4, and any remaining usage in third-party code should be replaced with `$CFG->wwwroot`
+
+  For more information see [MDL-89722](https://tracker.moodle.org/browse/MDL-89722)
+
+### core_completion
+
+#### Fixed
+
+- update_state() now accepts COMPLETION_COMPLETE_PASS when overriding, and a later automatic call (e.g. a grade change) recomputes the complete/complete-pass substate for an overridden activity instead of leaving it frozen.
+
+  For more information see [MDL-87084](https://tracker.moodle.org/browse/MDL-87084)
+
+### core_course
+
+#### Changed
+
+- In the `dates` context of `core_courseformat/local/content/cm/activity`, `activitydates` is now the rendered dates component instead of a list of dates. Likewise, the `activitydates` context of the activity header now provides `hasdates` and the rendered `activitydates` component.
+
+  For more information see [MDL-87838](https://tracker.moodle.org/browse/MDL-87838)
+- `core_course_get_contents` no longer returns an empty `activitybadge` for modules whose badge has no content. The key is now omitted.
+
+  For more information see [MDL-90249](https://tracker.moodle.org/browse/MDL-90249)
+
+#### Deprecated
+
+- The `core_course/activity_date` and `core_course/activity_dates` templates, and the `core_course\output\activity_dates` class, are deprecated and are no longer used by core. The activity dates are now rendered by the `core_course/ActivityDates` React component, using the design system Badge. Use `core_course\output\activity_dates_component` instead, which formats the dates, including the dates relative to another date. Theme overrides of those templates, and of the `core_course/activity_date` block of `core_courseformat/local/content/cm/activity`, are no longer used.
+
+  For more information see [MDL-87838](https://tracker.moodle.org/browse/MDL-87838)
+
+### core_courseformat
+
+#### Changed
+
+- In the course index, clicking a section name now navigates to the section and no longer expands it. Only the chevron expands or collapses a section (a section name without a link still expands it). The `data-action="togglecourseindexsection"` attribute is no longer set on section name links, and pressing Enter on a section no longer expands it.
+
+  For more information see [MDL-87829](https://tracker.moodle.org/browse/MDL-87829)
+- When the activity name is editable (editing mode on and the user can manage activities), the `core_courseformat/local/content/cm/title` template no longer renders a link to the activity. The whole title is now the inplace editable trigger, so clicking it renames the activity instead of opening it. Behat scenarios that click an activity name on the course page with editing mode on should navigate with `I am on the "<activity name>" "<modname> activity" page` instead.
+
+  For more information see [MDL-87832](https://tracker.moodle.org/browse/MDL-87832)
+- The `core_courseformat/local/content/cm/cmicon` template now mounts the `core_course/ActivityIcon` React component, using the design system ActivityIcon, for activities that have an icon in the design system. The previous markup moved to the new `core_courseformat/local/content/cm/cmiconfallback` template, which is rendered inside the mount point until the component loads and on its own for the other activities. Theme overrides of `cmicon` keep the previous icon unless they render the mount point. The `cmicon` context now provides `reactprops`, and `showtooltip` was replaced by `showlabel`, which displays the activity type label to teachers while editing. The icon no longer has an `alt` or `title`, as the activity type is announced by the activity link.
+
+  For more information see [MDL-87840](https://tracker.moodle.org/browse/MDL-87840)
+- The icons of the activities that have an icon in the design system are now rendered by the design system. Themes that customise activity icons by replacing `pix_plugins/mod/<modname>/monologo.svg` or `pix_core/f/*.svg` will need to be updated to use their custom icons. Themes can wrap or eject the `core_course/ActivityIcon` component with the `swizzle` command to customise the icons. Activities with an icon of their own, for example a LTI tool, keep their server-rendered icon.
+
+  For more information see [MDL-87840](https://tracker.moodle.org/browse/MDL-87840)
+- In edit mode, `core_courseformat\output\local\content\cm\visibility` now exports the visibility dropdown for every activity when the user can change its visibility, or a static indicator otherwise. Course formats can continue to suppress this output by overriding `show_visibility()` to return false. Outside edit mode, the default implementation only displays an indicator for hidden or stealth activities. The dropdown is rendered by the new `core_course/local/cm/VisibilityDropdown` React component, and the `core_courseformat/local/content/cm/visibility` template uses the new `reactprops`, `state`, `icon`, `label`, `accessiblename` and `tooltip` context variables.
+
+  For more information see [MDL-89320](https://tracker.moodle.org/browse/MDL-89320)
+- The `core_courseformat\output\local\content\cm\groupmode` now exports the group mode dropdown for all values, including No groups, instead of hiding it behind a card hover. The dropdown is rendered by the new `core_course/local/cm/GroupModeDropdown` React component. The context replaces `autohide` with `accessiblename` and `reactprops`.
+
+  For more information see [MDL-89321](https://tracker.moodle.org/browse/MDL-89321)
+- The `core_courseformat/local/content/divider` and `core_courseformat/local/content/section/addsectiondivider` templates no longer use the `bulk-hidden` class, so dividers keep their space during bulk editing and the page no longer shifts. Theme overrides should remove `bulk-hidden` and hide the dividers with `visibility: hidden` instead.
+
+  For more information see [MDL-89322](https://tracker.moodle.org/browse/MDL-89322)
+- The checkboxes in the `core_courseformat/local/content/cm/bulkselect` and `core_courseformat/local/content/section/bulkselect` templates now use the `form-check-input` class, and the activity checkbox is positioned inside the card through `.activity-item > .bulkselect`. Theme overrides should keep both the class and that structure.
+
+  For more information see [MDL-89322](https://tracker.moodle.org/browse/MDL-89322)
+- The `bulkEnable` mutation in `core_courseformat/local/courseeditor/mutations` is now asynchronous and always returns a Promise, as it announces to screen readers when bulk editing is turned on or off. Code that calls it directly, or overrides it and calls the parent, should await the result.
+
+  For more information see [MDL-89322](https://tracker.moodle.org/browse/MDL-89322)
+- The activity action menu no longer offers the availability and group mode items when the activity card already shows an editable control for them. The new `is_editable_on_card()` method in `core_courseformat\output\local\content\cm\visibility` and `core_courseformat\output\local\content\cm\groupmode` decides this. Formats that change when those card controls are shown must override `is_editable_on_card()` as well, so the setting can still be changed from the menu.
+
+  For more information see [MDL-90163](https://tracker.moodle.org/browse/MDL-90163)
+- In course formats that do not support components, the activity card now shows the read-only visibility indicator instead of the visibility control, and the activity action menu keeps its availability item.
+
+  For more information see [MDL-90163](https://tracker.moodle.org/browse/MDL-90163)
+
+### core_grades
+
+#### Deprecated
+
+- The behat steps `following "..." button should download an outcome file that:` and `following "..." link should download an outcome file that:` are deprecated. Use the equivalent `should download a file that:` steps in `behat_download` instead, which work with any element.
+
+  For more information see [MDL-86636](https://tracker.moodle.org/browse/MDL-86636)
+
+### core_user
+
+#### Added
+
+- A new hook, \core_user\hook\before_deletion_confirmation_html_generation, has been added to allow plugins to extend user deletion confirmation messaging. The hook is dispatched by \core\user::get_deletion_confirmation_text(). Plugins can append HTML to the confirmation dialog by registering a callback in db/hooks.php and calling $hook->add_html($html).
+
+  For more information see [MDL-62843](https://tracker.moodle.org/browse/MDL-62843)
+
+### enrol_database
+
+#### Deprecated
+
+- The protected `db_get_sql()` method of `enrol_database_plugin` has been deprecated in favour of the new protected `db_get_query()` method. It takes the external database `ADOConnection` as its first parameter and returns an array of `[$sql, $params]`, so condition values are bound by the driver instead of being escaped and concatenated into the statement. The placeholders are generated with the connection's `Param()` method, so each ADOdb driver (including Oracle `oci8`) gets the syntax it binds natively. The plugin itself no longer calls `db_get_sql()`.
+
+  For more information see [MDL-90353](https://tracker.moodle.org/browse/MDL-90353)
+- The `db_addslashes()` method of `enrol_database_plugin` has been deprecated, because external database queries now use parameterised statements instead.
+
+  For more information see [MDL-90353](https://tracker.moodle.org/browse/MDL-90353)
+
+#### Removed
+
+- The `dbsybasequoting` admin setting has been removed, since it was only ever used by the now-deprecated `db_addslashes()` method. Any stored value is deleted on upgrade.
+
+  For more information see [MDL-90353](https://tracker.moodle.org/browse/MDL-90353)
+
+### qtype
+
+#### Changed
+
+- The standard question types no longer hardcode colours for the repeated answer, feedback and hint panels in their editing forms, so the panels follow the colour mode. Question type plugins with similar rules should replace them with design system tokens. For example `background-color: var(--mds-bg-surface-strong)` and `border-color: var(--mds-border-default)`.
+
+  For more information see [MDL-90067](https://tracker.moodle.org/browse/MDL-90067)
+
+### smsgateway_aws
+
+#### Changed
+
+- The AWS SMS gateway now uses its configured default country code for phone numbers in local format. Before, these numbers were always sent with the country code 1, whatever was configured. Sites that relied on this, for example in the United States or Canada, must set the gateway's default country code to 1, otherwise local numbers are sent without a country code and fail.
+
+  For more information see [MDL-84943](https://tracker.moodle.org/browse/MDL-84943)
+
+### theme_boost
+
+#### Added
+
+- The completion marks of the course index are drawn from the new `$courseindex-completion-glyph-check` and `$courseindex-completion-glyph-xmark` SCSS variables. Themes can override them with an SVG `url()` whose glyph is centred in a 12x12 box. The image is used as a mask, so the glyph takes the text colour.
+
+  For more information see [MDL-87829](https://tracker.moodle.org/browse/MDL-87829)
+- The contents of the top navbar are now capped at `$navbar-content-maxwidth` (1440px by default) and centred, while the navbar background and bottom border still span the full window. The cap applies to the new `.navbar-content` class on the navbar's inner container in the `theme_boost/navbar` and `theme_boost/navbar-secure` templates. Child themes can set `$navbar-content-maxwidth: none` to restore the full-width layout.
+
+  For more information see [MDL-89293](https://tracker.moodle.org/browse/MDL-89293)
+
+#### Changed
+
+- The active item of the course index is now a light row instead of a row filled with the primary colour. The defaults of `$courseindex-item-page-bg` and `$courseindex-link-color-selected` changed (the second is now `null`, which keeps the normal text colour). Themes that set them keep their values.
+
+  For more information see [MDL-87829](https://tracker.moodle.org/browse/MDL-87829)
+- The "Collapse all" button of the course index drawer now uses the design system ghost button classes (`mds-btn btn btn-ghost mds-btn--size-md`).
+
+  For more information see [MDL-87829](https://tracker.moodle.org/browse/MDL-87829)
+- The `$courseindex-link-color` and `$courseindex-link-hover-color` only affect the course index drawer heading. `$courseindex-item-current` and `$courseindex-item-page-bg` now default to CSS custom properties, so Sass colour functions such as `darken()` cannot be applied to them.
+
+  For more information see [MDL-87829](https://tracker.moodle.org/browse/MDL-87829)
+- The activity card grid areas were rearranged so the icon, the group mode, the completion and the actions share the first row, and the name moves to its own row. The new `$activity-controls-height` SCSS variable sets the height of those controls to 28px, down from 32px.
+
+  For more information see [MDL-87840](https://tracker.moodle.org/browse/MDL-87840)
+- The top navbar is now 64px tall instead of 60px. The `$navbar-height` SCSS variable and the `--navbar-height` custom property reflect the new value, so anything positioned from them follows automatically. Themes or plugins that hardcode the old 60px offset need updating.
+
+  For more information see [MDL-89293](https://tracker.moodle.org/browse/MDL-89293)
+- The focus rings built from Bootstrap's focus variables now follow the colour mode. To do that, `scss/bootstrap.scss` sets `$input-btn-focus-color` to `var(--#{$prefix}focus-ring-color)` and builds `$focus-ring-box-shadow` from the same custom property, for every preset. `$input-btn-focus-color` is therefore no longer a Sass colour. Themes and presets that pass it to a colour function such as `mix()`, `tint-color()` or `lighten()` will fail to compile, and those that pass it to `rgba()` will compile to a value browsers ignore, so their focus ring disappears. Use `$focus-ring-color`, which is still a colour, in those places instead.
+
+  For more information see [MDL-89920](https://tracker.moodle.org/browse/MDL-89920)
+- Open course index and block drawers on the course page (the limited-width layout) now keep `$drawer-edge-gap` (the same 1.25rem as the navbar side padding) from the screen edge and `$drawer-content-gap` (20px) from the course content in every drawer state. The page reserves room beside each open drawer to match, so the course content narrows when the screen is too narrow instead of a drawer touching the screen edge. Themes that override the drawer anchors or the page padding for this layout need to be checked.
+
+  For more information see [MDL-90206](https://tracker.moodle.org/browse/MDL-90206)
+
+#### Deprecated
+
+- The `$courseindex-item-radius` no longer changes the course index rows. The `$courseindex-item-padding-y` and `$courseindex-item-padding-x` SCSS variables are deprecated. The course index no longer uses them. They are kept in `deprecated.scss` so that themes that read them still compile, and will be removed in a future version.
+
+  For more information see [MDL-87829](https://tracker.moodle.org/browse/MDL-87829)
+
+#### Removed
+
+- The following SCSS variables have been removed from theme_boost: `$drawer-anchor-left-open`, `$drawer-right-anchor-left-open`, `$drawer-anchor-right-open`, `$drawer-right-anchor-right-open`, `$drawer-both-offset`, `$drawer-both-left-anchor`, `$drawer-both-right-anchor`, `$drawer-anchor-both-left`, `$drawer-anchor-both-right`, `$drawer-anchor-xxl-left-open`, `$drawer-anchor-xxl-right-open`, `$drawer-anchor-solo-left-open` and `$drawer-anchor-solo-right-open`. The `drawer-left-anchor()` and `drawer-right-anchor()` SCSS functions replace them. Themes that reference these variables need to be updated.
+
+  For more information see [MDL-90206](https://tracker.moodle.org/browse/MDL-90206)
+
 ## 5.3
 
 ### core
